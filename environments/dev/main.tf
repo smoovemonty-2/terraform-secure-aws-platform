@@ -28,6 +28,6 @@ module "networking" {
 }
 
 module "data_protection" {
-  source      = "../..//modules/data-protection"
+  source      = "../../modules/data-protection"
   environment = "dev"
 }
