@@ -1,0 +1,13 @@
+run_id,test_id,mode,expected,observed,result
+20261205T192309Z-cb0f81e4,DP-20,live,Allowed,Allowed,PASS
+20261205T192309Z-cb0f81e4,DP-11,live,Allowed,Allowed,PASS
+20261205T192309Z-cb0f81e4,DP-12,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-13,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-14,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-15,simulated,ExplicitDeny,ExplicitDeny,PASS
+20261205T192309Z-cb0f81e4,DP-16,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-17,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-18,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-19,live,Denied,Denied,PASS
+20261205T192309Z-cb0f81e4,DP-19-CHECK,simulated,ExplicitDeny,ExplicitDeny,PASS
+20261205T192309Z-cb0f81e4,DP-14-CHECK,config,Private,Private,PASS

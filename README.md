@@ -2,7 +2,7 @@
 
 A modular AWS security engineering lab focused on building, validating, and maintaining a secure cloud infrastructure foundation using infrastructure as code (IaC). The project demonstrates secure networking, data protection, least-privilege access, and the development of repeatable security validation and deployment workflows.
 
-> **Project status:** In active development. The networking and data protection foundations have been implemented and exercised in a development environment. Multi-tenant isolation, audit logging, and automated CI/CD security gates are being developed or validated. This is a reference lab, not a production-ready or compliance-certified platform.
+> **Project status:** In active development. The networking and data protection foundations have been implemented and exercised in a development environment. Tenant role-session isolation, encryption guardrails, audit delivery and log integrity have been validated in the development lab. Rotation-aware application integration and CI/CD security gates remain planned. This is a reference lab, not a production-ready or compliance-certified platform.
 
 ## Engineering objectives
 
@@ -15,7 +15,7 @@ A modular AWS security engineering lab focused on building, validating, and main
 
 ## Architecture
 
-The following logical diagram shows the implemented foundations and the controls under development. It does not depict deployed application or database workloads.
+The following logical diagram shows the implemented foundations and the planned CI/CD integration. It does not depict deployed application or database workloads.
 
 ```mermaid
 flowchart TB
@@ -39,32 +39,35 @@ flowchart TB
         IGW --- PB
     end
     IAM -->|Authorized access| S3
-    IAM -->|Authorized access| SM
+    SM -->|Encrypted at rest| KMS
     S3 -->|SSE-KMS| KMS[Customer-managed KMS key]
-    IAM -.-> TA[Tenant A / Tenant B roles]
-    TA -.->|Prefix-scoped access to validate| S3
-    CT[CloudTrail - validation pending] -.-> AUD[S3 audit log bucket]
+    IAM --> TA[Tenant A / Tenant B roles]
+    TA -->|Prefix-scoped access| S3
+    S3 -->|Selected object data events| CT[CloudTrail]
+    CT --> AUD[S3 audit log bucket]
+    AUD --> PY[Python audit correlation]
     CI[CI/CD security gates - planned] -.-> TF
 ```
 
-Solid relationships show the established design; dashed relationships indicate work still requiring completion or validation. The diagram is conceptual rather than a network traffic-flow or deployment inventory.
+Solid relationships show the established design; dashed relationships indicate planned integration. The diagram is conceptual rather than a network traffic-flow or deployment inventory.
 
 ## Security controls and implementation status
 
 | Domain | Control | Status |
 | --- | --- | --- |
 | Infrastructure as code | Modular Terraform and separate development environment | Implemented |
-| State management | Remote S3 Terraform backend foundation | Previously established; current configuration to verify |
-| Network security | VPC and six subnets across two Availability Zones | Previously deployed |
-| Network security | Internet gateway and public routing | Configuration previously developed; current deployment to verify |
+| State management | Remote S3 Terraform backend foundation | Previously established; backend hardening not reassessed |
+| Network security | VPC and six subnets across two Availability Zones | State and post-deployment plan verified |
+| Network security | Internet gateway and public routing | Tracked in state; live routing not retested |
 | Data protection | S3 SSE-KMS with customer-managed key | Previously validated |
 | Data protection | S3 versioning, object recovery, and public-access blocking | Previously validated |
-| Transport security | S3 policy requiring secure transport | Previously validated policy configuration |
+| Transport security | S3 policy requiring secure transport | Validated by policy simulation; no live HTTP test |
 | Key management | KMS automatic key rotation | Previously validated |
-| Identity and access | Writer, reader, and auditor authorization | Previously exercised; revalidate after policy changes |
+| Data protection | Explicit SSE-KMS and approved key upload guardrails | Live negative and positive tests; key policy simulation |
+| Identity and access | Writer, reader, and auditor authorization | Live reader, writer and auditor authorization validated |
 | Secrets management | Secrets Manager encryption and version staging | Previously validated |
-| Tenant isolation | Tenant-specific IAM roles and prefix-scoped permissions | Configuration developed; isolation tests pending |
-| Audit logging | CloudTrail and dedicated S3 audit storage | Configuration developed; deployment and event delivery to verify |
+| Tenant isolation | Tenant-specific IAM roles and prefix-scoped permissions | Validated between assumed-role sessions |
+| Audit logging | CloudTrail and dedicated S3 audit storage | Deployed; delivery, correlation and log integrity validated |
 | Security automation | Rotation-aware application credential retrieval | Planned |
 | DevSecOps | CI/CD validation, IaC scanning, and secret detection | Planned |
 
@@ -80,16 +83,20 @@ terraform-secure-aws-platform/
 ├── modules/
 │   ├── networking/             # VPC, subnets, and routing
 │   └── data-protection/        # S3, KMS, IAM, secrets, and audit configuration
+├── scripts/                    # Bash validation and Python audit correlation
+├── docs/
+│   ├── evidence/               # Sanitized CSV validation evidence
+│   └── data-protection-validation.md
 └── README.md                   # Project architecture and implementation overview
 ```
 
-Additional documentation, test scripts, and CI/CD workflow directories will be added or incorporated as their corresponding deliverables are completed.
+CI/CD workflow directories will be added in a later phase.
 
 ## Prerequisites
 
 - Terraform CLI compatible with the repository's provider and version constraints.
 - AWS CLI with valid credentials for an authorized, non-production AWS account.
-- Git and access to the configured remote state backend.
+- Git, Bash and Python 3, and access to the configured remote state backend.
 - Appropriate permissions to review and manage the resources in scope.
 
 The lab has previously used `us-east-1`. Confirm the account, region, backend, workspace, and environment-specific inputs before running Terraform. Prefer short-lived credentials and never commit AWS credentials or sensitive variables.
@@ -120,23 +127,29 @@ Provide any required environment inputs through an approved local configuration 
 
 ## Security validation
 
-The validation approach uses positive and negative tests to evaluate whether controls actually enforce their intended security boundaries.
+The December 5, 2026 development lab validation reported the following results:
 
-| Test scenario | Expected result | Evidence status |
-| --- | --- | --- |
-| Inspect protected S3 bucket encryption | SSE-KMS is enabled | Previously verified |
-| Inspect S3 public-access configuration | Public access is blocked | Previously verified |
-| Recover a previous object version | Prior version can be recovered | Previously verified |
-| Exercise writer, reader, and auditor roles | Access follows role-specific authorization | Previously exercised |
-| Inspect the secure transport bucket policy | Insecure non-service requests are denied by policy | Policy previously inspected; live negative test to confirm if needed |
-| Inspect Secrets Manager version stages | Current and previous secret versions are identifiable after an update | Previously verified |
-| Read data under the assigned tenant prefix | Authorized read succeeds | Pending tenant test |
-| Read another tenant's prefix or object | Unauthorized read is denied | Pending tenant test |
-| Attempt unauthorized KMS decryption | Decryption is denied | Pending targeted test |
-| Generate a configured auditable API operation | CloudTrail records and delivers the expected event | Pending |
-| Review Terraform plan after deployment | No unexpected drift or changes | Pending current assessment |
+| Validation | Result |
+| --- | --- |
+| Tenant isolation and reader privilege restrictions (B7) | 10/10 passed |
+| Data protection (B8, corrected automation) | 10/10 passed: nine live tests and one policy simulation |
+| Supplemental configuration and policy checks | 2/2 passed |
+| Targeted CloudTrail test correlations | 13/13 passed |
+| CloudTrail digest integrity | 7/7 validated |
+| CloudTrail log file integrity | 54/54 validated; zero invalid files |
+| Post-deployment Terraform plan | No changes; exit code 0 |
 
-Evidence should record the tested principal, operation, expected result, actual result, and relevant sanitized command output. Do not publish customer data, secrets, session tokens, or sensitive infrastructure identifiers.
+See [the validation report](docs/data-protection-validation.md) and [sanitized evidence](docs/evidence/) for scope, test methods and limitations.
+
+Run the validation harnesses from the repository root against the authorized development account only. The Bash scripts create synthetic test objects and use short-lived STS role sessions. Review them before running; CloudTrail and other AWS services can incur charges.
+
+```bash
+bash scripts/validate-tenant-isolation.sh
+bash scripts/validate-data-protection.sh
+python3 scripts/correlate-cloudtrail.py --b7-run "$B7_RUN" --b8-run "$B8_RUN"
+```
+
+Set `B7_RUN` and `B8_RUN` to the successful run IDs from the generated reports before correlation. Do not publish raw CloudTrail logs, credentials, Terraform state or plan files.
 
 ## Key engineering decisions
 
@@ -156,7 +169,9 @@ Before adapting this lab for production, evaluate:
 - AWS Organizations and separate accounts for workloads, security tooling, and log archival.
 - Remote state encryption, access controls, versioning, and an appropriate state-locking mechanism.
 - Private connectivity, security groups, VPC endpoints, flow logs, egress controls, and workload-specific availability requirements.
-- Tenant identity propagation, application-layer authorization, and stronger per-tenant isolation where risk requires it.
+- Tenant identity propagation, application-layer authorization, and stronger per-tenant isolation where risk requires it. The shared operator can assume all lab roles, and the shared KMS key is not a separate cryptographic boundary for each tenant.
+- Explicit trusted principals independent of the Terraform execution identity; general lab roles are privileged test identities.
+- Strict encryption headers currently target single-request uploads; evaluate multipart and service integration compatibility, and inventory older objects and versions before asserting uniform encryption.
 - Organization-level CloudTrail, appropriate data event coverage, log integrity validation, and protected retention.
 - Automated secrets rotation with rotation-aware clients, bounded caching, recovery behavior, and monitoring.
 - Short-lived CI/CD identities using OIDC, branch protections, independent review, and approval-gated deployments.
@@ -168,11 +183,12 @@ Before adapting this lab for production, evaluate:
 - [x] Deploy the multi-AZ VPC and subnet foundation.
 - [x] Implement and exercise S3, KMS, and foundational IAM controls.
 - [x] Implement and exercise Secrets Manager encryption and version staging.
-- [ ] Reconcile Terraform configuration, state, and actual AWS resources.
-- [ ] Complete tenant isolation and unauthorized KMS access tests.
-- [ ] Verify CloudTrail deployment, event selectors, and audit log delivery.
+- [x] Reconcile Terraform configuration, state, and actual AWS resources.
+- [x] Complete tenant isolation and KMS-backed retrieval authorization tests.
+- [x] Verify CloudTrail deployment, event selectors, audit log delivery and integrity.
 - [ ] Implement rotation-aware credential retrieval and failure recovery.
-- [ ] Add repeatable security tests and sanitized validation evidence.
+- [x] Implement repeatable security tests and generate sanitized validation evidence.
+- [ ] Replace execution-derived IAM trust with explicitly configured test principals before CI/CD deployment.
 - [ ] Implement GitHub Actions Terraform checks, IaC scanning, and secret detection.
 - [ ] Expand networking, detection, and platform security controls.
 
@@ -184,7 +200,7 @@ Review resource costs and retention requirements regularly. Tear down lab resour
 
 ## Technologies
 
-AWS (VPC, IAM, S3, KMS, Secrets Manager, CloudTrail), Terraform, AWS CLI, Git, and GitHub. Python security automation and GitHub Actions integration are planned extensions.
+AWS (VPC, IAM, S3, KMS, Secrets Manager, CloudTrail), Terraform, AWS CLI, Git, and GitHub. Bash and Python security automation are implemented; GitHub Actions integration is planned.
 
 ---
 

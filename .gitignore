@@ -21,3 +21,14 @@ terraform.rc
 .DS_Store
 .vscode/
 .idea/
+
+# Local credentials
+.env
+.env.*
+*.pem
+*.key
+
+# Python generated files
+__pycache__/
+*.pyc
+.venv/
